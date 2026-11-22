@@ -10,27 +10,42 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 
 // --- ΣΥΝΑΡΤΗΣΗ: Φέρνει Points of Interest (POIs) από το Overpass API ---
 async function fetchPOIs(lat, lon, mood) {
-    // Ορίζουμε σωστά τα Overpass tags ανάλογα με τη διάθεση
     let queryFilter = '';
+    
     if (mood === 'nature') {
-        queryFilter = 'node["leisure"="park"](around:2000, ' + lat + ', ' + lon + ');';
+        // Ψάχνουμε για πάρκα, δάση ή χώρους πρασίνου
+        queryFilter = `
+            node["leisure"="park"](around:3000, ${lat}, ${lon});
+            way["leisure"="park"](around:3000, ${lat}, ${lon});
+            node["landuse"="grass"](around:3000, ${lat}, ${lon});
+        `;
     } else if (mood === 'history') {
-        queryFilter = 'node["historic"](around:2000, ' + lat + ', ' + lon + ');';
+        // Ψάχνουμε για ιστορικά σημεία ή μνημεία
+        queryFilter = `
+            node["historic"](around:3000, ${lat}, ${lon});
+            way["historic"](around:3000, ${lat}, ${lon});
+            node["tourism"="attraction"](around:3000, ${lat}, ${lon});
+        `;
     } else {
-        // cozy / default
-        queryFilter = 'node["amenity"="cafe"](around:2000, ' + lat + ', ' + lon + ');';
+        // Cozy / Cafes
+        queryFilter = `
+            node["amenity"="cafe"](around:3000, ${lat}, ${lon});
+            node["amenity"="restaurant"](around:3000, ${lat}, ${lon});
+        `;
     }
 
     const query = `
         [out:json][timeout:25];
         (${queryFilter});
         out body;
+        >;
+        out skel qt;
     `;
 
     const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
 
     try {
-        console.log('Αποστολή αιτήματος στο Overpass API...');
+        console.log('Αποστολή ευέλικτου αιτήματος στο Overpass API...');
         const response = await fetch(url);
         
         if (!response.ok) {

@@ -65,3 +65,26 @@ html, body {
 #control-panel button:hover {
     background-color: #219653;
 }
+
+/* Status message*/
+
+#status-message {
+    margin-top: 12px;
+    margin-bottom: 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    background-color: #f4f6f7;
+    color: #2c3e50;
+}
+
+#status-message.status-error {
+    background-color: #fdecea;
+    color: #a93226;
+}
+
+#status-message.status-success {
+    background-color: #eafaf1;
+    color: #1e8449;
+}
