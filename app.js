@@ -68,23 +68,51 @@ let markersLayer = L.layerGroup().addTo(map); // Layer για να διαχει�
 function displayPOIsOnMap(pois) {
     // Καθαρίζουμε τα παλιά markers αν υπήρχαν
     markersLayer.clearLayers();
+    const bounds = [];
 
-    pois.forEach(poi => {
-        // Το Overpass μπορεί να επιστρέψει nodes (με lat/lon) ή ways (με center lat/lon)
-        const lat = poi.lat || (poi.center ? poi.center.lat : null);
-        const lon = poi.lon || (poi.center ? poi.center.lon : null);
+    pois.forEach((poi) => {
+        const lat = poi.lat ?? poi.center?.lat;
+        const lon = poi.lon ?? poi.center?.lon;
 
-        if (lat && lon) {
-            // Παίρνουμε το όνομα του σημείου ή βάζουμε ένα default
-            const name = poi.tags && poi.tags.name ? poi.tags.name : 'Σημείο Ενδιαφέροντος';
+        if (typeof lat === 'number' && typeof lon === 'number') {
+            const tags = poi.tags || {};
+            const name = tags.name || tags['name:el'] || 'Σημείο Ενδιαφέροντος';
+            const address = formatAddress(tags);
             
             // Δημιουργία marker στο Leaflet
-            const marker = L.marker([lat, lon]).addTo(markersLayer);
-            
+            const marker = L.marker([lat, lon]).addTo(markersLayer);            
             // Προσθήκη popup με το όνομα όταν ο χρήστης κάνει κλικ στο pin
-            marker.bindPopup(`<b>${name}</b><br>EcoLens Micro-Adventure`);
+            marker.bindPopup(`
+                <div style="min-width: 170px;">
+                    <b>${name}</b><br>
+                    <span>📍 ${address}</span>
+                </div>
+            `);
+            bounds.push([lat, lon]);
         }
     });
+}
+//ΒΟΗΘΗΤΙΚΗ ΣΥΝΑΡΤΗΣΗ Η ΟΠΟΙΑ ΔΙΑΒΑΖΕΙ ΤΑ addr:* ΠΕΔΙΑ ΤΟΥ ΣΗΜΕΙΟΥ, ΚΑΙ ΑΝ ΔΕΝ ΥΠΑΡΧΕΙ ΒΑΖΕΙ ΕΝΑ ΚΑΘΑΡΟ FALLBACK(ΟΤΙ ΔΕΝ ΕΧΕΙ ΚΑΤΑΧΩΡΗΘΕΙ ΔΙΕΥΘΥΝΣΗ ΚΛΠ) !!!SOS!!! ΠΡΙΝ ΤΗΝ ΣΥΝΑΡΤΗΣΗ displayPOIsOnMap
+
+function formatAddress(tags = {}) {
+    const street = tags['addr:street'] || tags['addr:place'] || '';
+    const houseNumber = tags['addr:housenumber'] || '';
+    const suburb = tags['addr:suburb'] || tags['addr:neighbourhood'] || '';
+    const city = tags['addr:city'] || '';
+
+    const streetLine = [street, houseNumber].filter(Boolean).join(' ').trim();
+    const areaLine = [suburb, city].filter(Boolean).join(', ').trim();
+    const fullAddress = [streetLine, areaLine].filter(Boolean).join(', ').trim();
+
+    if (fullAddress) {
+        return fullAddress;
+    }
+
+    // Αν δεν υπάρχει διεύθυνση στο OSM, μπορούμε να δείξουμε κατηγορία ή ένδειξη
+    const category = tags.leisure || tags.historic || tags.amenity || tags.tourism;
+    return category
+        ? `Δεν υπάρχει καταχωρημένη διεύθυνση (${category})`
+        : 'Δεν υπάρχει καταχωρημένη διεύθυνση';
 }
 // --- 3. Διαχείριση κλικ στο κουμπί δημιουργίας διαδρομής ---
 document.getElementById('generate-btn').addEventListener('click', async () => {
