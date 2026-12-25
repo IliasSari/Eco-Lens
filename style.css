@@ -1,4 +1,8 @@
-/* Πρώτο βήμα: Σκελετος.*/
+/* Πρώτο βήμα: Σκελετός */
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
 
 html, body {
     height: 100%;
@@ -11,62 +15,178 @@ html, body {
     width: 100%;
 }
 
-
-
-
-/* Δευτερο βημα: Δημιουργία του UI Panel */
+/* Δεύτερο βήμα: Δημιουργία του UI Panel */
 
 #control-panel {
     position: absolute;
     top: 20px;
     right: 20px;
-    z-index: 1000; /* Για να φαίνεται πάνω από τον χάρτη του Leaflet */
-    background: rgba(255, 255, 255, 0.95);
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.96);
     padding: 20px;
     border-radius: 12px;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-    width: 260px;
+    width: 290px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
     font-family: sans-serif;
 }
 
 #control-panel h3 {
     margin-top: 0;
+    margin-bottom: 12px;
     color: #2c3e50;
     font-size: 18px;
 }
 
 #control-panel label {
     display: block;
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: 13px;
     color: #555;
     font-weight: bold;
 }
 
-#control-panel select, #control-panel button {
+#control-panel select,
+#control-panel input[type="text"] {
     width: 100%;
     margin-top: 5px;
-    padding: 8px;
+    padding: 8px 10px;
     border-radius: 6px;
     border: 1px solid #ccc;
     font-size: 14px;
+    background-color: #fff;
 }
 
-#control-panel button {
-    margin-top: 15px;
+#control-panel select:focus,
+#control-panel input[type="text"]:focus {
+    outline: none;
+    border-color: #27ae60;
+    box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.2);
+}
+
+/* Αναζήτηση τοποθεσίας */
+
+.location-search-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 5px;
+}
+
+.location-search-row input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+}
+
+#search-location-btn {
+    width: 40px;
+    flex-shrink: 0;
+    margin-top: 0;
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid #27ae60;
     background-color: #27ae60;
-    color: white;
-    border: none;
-    font-weight: bold;
+    color: #fff;
+    font-size: 14px;
     cursor: pointer;
     transition: background 0.2s;
 }
 
-#control-panel button:hover {
+#search-location-btn:hover {
     background-color: #219653;
 }
 
-/* Status message*/
+.location-results {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #fff;
+    max-height: 150px;
+    overflow-y: auto;
+}
+
+.location-results li {
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: #2c3e50;
+    cursor: pointer;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.location-results li:last-child {
+    border-bottom: none;
+}
+
+.location-results li:hover {
+    background-color: #eafaf1;
+}
+
+.location-hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: #5d6d7e;
+    line-height: 1.35;
+}
+
+/* Κουμπιά */
+
+.primary-btn,
+.secondary-btn {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.2s, opacity 0.2s;
+}
+
+.primary-btn {
+    margin-top: 15px;
+    background-color: #27ae60;
+    color: #fff;
+    border: none;
+}
+
+.primary-btn:hover {
+    background-color: #219653;
+}
+
+.primary-btn:disabled,
+.secondary-btn:disabled,
+#search-location-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.secondary-btn {
+    margin-top: 8px;
+    background-color: #f4f6f7;
+    color: #2c3e50;
+    border: 1px solid #d5dbdb;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.secondary-btn:hover {
+    background-color: #e8eef0;
+}
+
+/* Pin επιλεγμένης τοποθεσίας */
+
+.selected-location-pin {
+    width: 18px;
+    height: 18px;
+    background-color: #1e8449;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+/* Status message */
 
 #status-message {
     margin-top: 12px;
@@ -75,6 +195,11 @@ html, body {
     border-radius: 6px;
     font-size: 12.5px;
     line-height: 1.4;
+    background-color: #f4f6f7;
+    color: #2c3e50;
+}
+
+#status-message.status-info {
     background-color: #f4f6f7;
     color: #2c3e50;
 }
