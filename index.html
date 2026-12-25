@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="el">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,14 +9,32 @@
 </head>
 <body>
     <div id="map"></div>
+
     <div id="control-panel">
         <h3>🌿 EcoLens Curator</h3>
-        
+
+        <label for="location-input">Τοποθεσία Αναζήτησης:</label>
+        <div class="location-search-row">
+            <input
+                type="text"
+                id="location-input"
+                placeholder="π.χ. Ιωάννινα, Πλάκα Αθήνα..."
+                autocomplete="off"
+            />
+            <button type="button" id="search-location-btn" title="Αναζήτηση τοποθεσίας">🔍</button>
+        </div>
+        <ul id="location-results" class="location-results" hidden></ul>
+
+        <button type="button" id="locate-me-btn" class="secondary-btn">📍 Χρήση τρέχουσας τοποθεσίας</button>
+        <p id="selected-location-text" class="location-hint">
+            Επιλεγμένη: <strong>Θεσσαλονίκη</strong>
+        </p>
+
         <label for="mood-select">Διάθεση (Mood):</label>
         <select id="mood-select">
-            <option value="nature">Φύση & Πράσινο (Nature)</option>
-            <option value="history">Ιστορία & Πολιτισμός (History)</option>
-            <option value="cozy">Χαλάρωση & Καφέ (Cozy)</option>
+            <option value="nature">Φύση &amp; Πράσινο (Nature)</option>
+            <option value="history">Ιστορία &amp; Πολιτισμός (History)</option>
+            <option value="cozy">Χαλάρωση &amp; Καφέ (Cozy)</option>
         </select>
 
         <label for="time-select">Διαθέσιμος Χρόνος:</label>
@@ -26,10 +44,13 @@
             <option value="120">2 ώρες (~7 χλμ)</option>
         </select>
 
-        <button id="generate-btn">Δημιουργία Διαδρομής 🚀</button>
-        <p id="status-message" class="status-info">Έτοιμο για αναζήτηση.</p>
-    </div> 
+        <button type="button" id="generate-btn" class="primary-btn">Δημιουργία Διαδρομής 🚀</button>
+        <p id="status-message" class="status-info">
+            Επίλεξε τοποθεσία ή κάνε κλικ στον χάρτη.
+        </p>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js"></script>
 </body>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js"></script>
 </html>
