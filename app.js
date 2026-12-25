@@ -1,222 +1,347 @@
-// 1. Αρχικοποίηση του χάρτη (συντεταγμένες: [πλάτος, μήκος], επίπεδο zoom: 14)
-const map = L.map('map').setView([40.6401, 22.9444], 14);
+// 1. Αρχική τοποθεσία & αρχικοποίηση χάρτη
+const DEFAULT_LOCATION = {
+    lat: 40.6401,
+    lon: 22.9444,
+    name: 'Θεσσαλονίκη'
+};
 
-// 2. Προσθήκη του οπτικού χάρτη (OpenStreetMap)
+let selectedLocation = { ...DEFAULT_LOCATION };
+let selectionRequestId = 0;
+
+const map = L.map('map').setView([selectedLocation.lat, selectedLocation.lon], 14);
+
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19
 }).addTo(map);
 
+// Layers
+const markersLayer = L.layerGroup().addTo(map);
 
-// --- ΣΥΝΑΡΤΗΣΗ: Φέρνει Points of Interest (POIs) από το Overpass API ---
-async function fetchPOIs(lat, lon, mood) {
-    let queryFilter = '';
+const locationIcon = L.divIcon({
+    className: '',
+    html: '<div class="selected-location-pin"></div>',
+    iconSize: [18, 18],
+    iconAnchor: [9, 9]
+});
 
-    if (mood === 'nature') {
-        queryFilter = `
-            node["leisure"="park"]["name"](around:1500, ${lat}, ${lon});
-            way["leisure"="park"]["name"](around:1500, ${lat}, ${lon});
-            node["leisure"="garden"]["name"](around:1500, ${lat}, ${lon});
-        `;
-    } else if (mood === 'history') {
-        queryFilter = `
-            node["historic"]["name"](around:1500, ${lat}, ${lon});
-            way["historic"]["name"](around:1500, ${lat}, ${lon});
-            node["tourism"="museum"]["name"](around:1500, ${lat}, ${lon});
-        `;
-    } else {
-        // Cozy / Cafes (όχι αμέτρητα εστιατόρια, μόνο επιλεγμένα καφέ/βιβλιοκαφέ)
-        queryFilter = `
-            node["amenity"="cafe"]["name"](around:1000, ${lat}, ${lon});
-        `;
+const locationMarker = L.marker([selectedLocation.lat, selectedLocation.lon], {
+    icon: locationIcon,
+    draggable: true
+}).addTo(map);
+
+locationMarker.bindTooltip('Αφετηρία αναζήτησης (σύρε με για μετακίνηση)');
+
+const searchCircle = L.circle([selectedLocation.lat, selectedLocation.lon], {
+    radius: getSearchRadius(document.getElementById('time-select').value),
+    color: '#27ae60',
+    weight: 1.5,
+    fillColor: '#27ae60',
+    fillOpacity: 0.08
+}).addTo(map);
+
+// Στοιχεία UI
+const locationInput = document.getElementById('location-input');
+const searchLocationBtn = document.getElementById('search-location-btn');
+const locationResultsList = document.getElementById('location-results');
+const locateMeBtn = document.getElementById('locate-me-btn');
+const selectedLocationText = document.getElementById('selected-location-text');
+const moodSelect = document.getElementById('mood-select');
+const timeSelect = document.getElementById('time-select');
+const generateBtn = document.getElementById('generate-btn');
+const statusMessage = document.getElementById('status-message');
+
+// --- Βοηθητικές συναρτήσεις UI ---
+function setStatus(message, type = 'info') {
+    statusMessage.textContent = message;
+    statusMessage.className = `status-${type}`;
+}
+
+function getSearchRadius(minutes) {
+    const mapRadius = {
+        '30': 1200,
+        '60': 2000,
+        '120': 3000
+    };
+    return mapRadius[String(minutes)] || 2000;
+}
+
+function updateSelectedLocationText(name) {
+    selectedLocationText.textContent = 'Επιλεγμένη: ';
+    const strong = document.createElement('strong');
+    strong.textContent = name;
+    selectedLocationText.appendChild(strong);
+}
+
+function clearLocationResults() {
+    locationResultsList.textContent = '';
+    locationResultsList.hidden = true;
+}
+
+function formatShortPlaceName(displayName) {
+    if (!displayName) return 'Επιλεγμένο σημείο';
+    const parts = displayName.split(',').map(p => p.trim()).filter(Boolean);
+    return parts.slice(0, 2).join(', ');
+}
+
+function setSelectedLocation(lat, lon, name, moveMap = true) {
+    selectedLocation = { lat, lon, name };
+    locationMarker.setLatLng([lat, lon]);
+    searchCircle.setLatLng([lat, lon]);
+    searchCircle.setRadius(getSearchRadius(timeSelect.value));
+    updateSelectedLocationText(name);
+    clearLocationResults();
+
+    if (moveMap) {
+        map.setView([lat, lon], Math.max(map.getZoom(), 14));
+    }
+}
+
+// --- Geocoding (Nominatim / OpenStreetMap) ---
+async function searchLocation(query) {
+    const trimmed = query.trim();
+    if (!trimmed) {
+        setStatus('Πληκτρολόγησε μια πόλη, περιοχή ή διεύθυνση.', 'error');
+        return;
     }
 
-    const query = `
-        [out:json][timeout:25];
-        (${queryFilter});
-        out center body;
-    `;
+    searchLocationBtn.disabled = true;
+    clearLocationResults();
+    setStatus(`Αναζήτηση τοποθεσίας «${trimmed}»...`, 'info');
 
-    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=el,en&q=${encodeURIComponent(trimmed)}`;
 
     try {
         const response = await fetch(url);
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
-        const data = await response.json();
-        return data.elements || [];
-    } catch (error) {
-        console.error('Σφάλμα κατά την ανάκτηση των POIs:', error);
-        alert('Ο server του Overpass είναι προσωρινά φορτωμένος. Δοκίμασε ξανά σε λίγο!');
-        return [];
-    }
-}
 
-// --- ΣΥΝΑΡΤΗΣΗ: Καθαρίζει και εμφανίζει τα markers στον χάρτη ---
-let markersLayer = L.layerGroup().addTo(map); // Layer για να διαχειριζόμαστε τα pins
-
-
-function curatePOIs(pois, maxResults = 6) {
-    const seenNames = new Set();
-
-    const scored = pois
-        .map((poi) => {
-            const lat = poi.lat ?? poi.center?.lat;
-            const lon = poi.lon ?? poi.center?.lon;
-            const tags = poi.tags || {};
-            const name = (tags['name:el'] || tags.name || '').trim();
-
-            if (!name || typeof lat !== 'number' || typeof lon !== 'number') {
-                return null;
-            }
-
-            // Αποφυγή διπλότυπων ονομάτων
-            const normalizedName = name.toLowerCase();
-            if (seenNames.has(normalizedName)) {
-                return null;
-            }
-            seenNames.add(normalizedName);
-
-            // Βαθμολογία ποιότητας πληροφοριών (όσο πιο πλήρες το POI, τόσο πιο ψηλά)
-            let score = 1;
-            if (tags['addr:street']) score += 3;
-            if (tags['addr:housenumber']) score += 1;
-            if (tags.opening_hours) score += 2;
-            if (tags.website || tags['contact:website']) score += 2;
-            if (tags.description || tags['description:el'] || tags.wikipedia) score += 3;
-            if (tags.outdoor_seating === 'yes') score += 1;
-
-            return { poi, score };
-        })
-        .filter(Boolean)
-        .sort((a, b) => b.score - a.score);
-
-    return scored.slice(0, maxResults).map((item) => item.poi);
-}
-
-
-function displayPOIsOnMap(pois) {
-    markersLayer.clearLayers();
-    const bounds = [];
-
-    pois.forEach((poi) => {
-        const lat = poi.lat ?? poi.center?.lat;
-        const lon = poi.lon ?? poi.center?.lon;
-
-        if (typeof lat === 'number' && typeof lon === 'number') {
-            const tags = poi.tags || {};
-            const name = tags.name || tags['name:el'] || 'Σημείο Ενδιαφέροντος';
-            const address = formatAddress(tags);
-            const hasDirectAddress = Boolean(tags['addr:street'] || tags['addr:place']);
-
-            const marker = L.marker([lat, lon]).addTo(markersLayer);
-            marker.bindPopup(`
-                <div style="min-width: 170px;">
-                    <b>${name}</b><br>
-                    <span>📍 ${address}</span>
-                </div>
-            `);
-
-            marker.on('popupopen', async () => {
-                if (hasDirectAddress) return;
-
-                marker.setPopupContent(`
-                    <div style="min-width: 170px;">
-                        <b>${name}</b><br>
-                        <small>Αναζήτηση διεύθυνσης...</small>
-                    </div>
-                `);
-
-                try {
-                    const resolvedAddress = await fetchReverseGeocode(lat, lon);
-                    marker.setPopupContent(`
-                        <div style="min-width: 170px;">
-                            <b>${name}</b><br>
-                            <span>📍 ${resolvedAddress}</span>
-                        </div>
-                    `);
-                } catch {
-                    marker.setPopupContent(`
-                        <div style="min-width: 170px;">
-                            <b>${name}</b><br>
-                            <span>📍 ${address}</span>
-                        </div>
-                    `);
-                }
-            });
-
-            bounds.push([lat, lon]);
+        const results = await response.json();
+        if (!results.length) {
+            setStatus(`Δεν βρέθηκε τοποθεσία για «${trimmed}». Δοκίμασε πιο γενικό όνομα.`, 'error');
+            return;
         }
-    });
+
+        if (results.length === 1) {
+            const place = results[0];
+            const lat = Number(place.lat);
+            const lon = Number(place.lon);
+            const shortName = formatShortPlaceName(place.display_name);
+            selectionRequestId++;
+            setSelectedLocation(lat, lon, shortName, true);
+            setStatus(`Ορίστηκε η τοποθεσία: ${shortName}.`, 'success');
+            return;
+        }
+
+        // Αν υπάρχουν πολλαπλά αποτελέσματα, δείξε λίστα επιλογής
+        results.forEach(place => {
+            const li = document.createElement('li');
+            li.textContent = place.display_name;
+            li.addEventListener('click', () => {
+                const lat = Number(place.lat);
+                const lon = Number(place.lon);
+                const shortName = formatShortPlaceName(place.display_name);
+                selectionRequestId++;
+                setSelectedLocation(lat, lon, shortName, true);
+                locationInput.value = shortName;
+                setStatus(`Ορίστηκε η τοποθεσία: ${shortName}.`, 'success');
+            });
+            locationResultsList.appendChild(li);
+        });
+
+        locationResultsList.hidden = false;
+        setStatus(`Βρέθηκαν ${results.length} επιλογές. Διάλεξε από τη λίστα.`, 'info');
+    } catch (error) {
+        console.error('Σφάλμα geocoding:', error);
+        setStatus('Αδυναμία σύνδεσης με την υπηρεσία αναζήτησης τοποθεσίας.', 'error');
+    } finally {
+        searchLocationBtn.disabled = false;
+    }
 }
-//ΒΟΗΘΗΤΙΚΗ ΣΥΝΑΡΤΗΣΗ Η ΟΠΟΙΑ ΔΙΑΒΑΖΕΙ ΤΑ addr:* ΠΕΔΙΑ ΤΟΥ ΣΗΜΕΙΟΥ, ΚΑΙ ΑΝ ΔΕΝ ΥΠΑΡΧΕΙ ΒΑΖΕΙ ΕΝΑ ΚΑΘΑΡΟ FALLBACK(ΟΤΙ ΔΕΝ ΕΧΕΙ ΚΑΤΑΧΩΡΗΘΕΙ ΔΙΕΥΘΥΝΣΗ ΚΛΠ) !!!SOS!!! ΠΡΙΝ ΤΗΝ ΣΥΝΑΡΤΗΣΗ displayPOIsOnMap
 
-function formatAddress(tags = {}) {
-    const street = tags['addr:street'] || tags['addr:place'] || '';
-    const houseNumber = tags['addr:housenumber'] || '';
-    const suburb = tags['addr:suburb'] || tags['addr:neighbourhood'] || '';
-    const city = tags['addr:city'] || '';
+async function reverseGeocode(lat, lon) {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&accept-language=el,en&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+    try {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const data = await response.json();
+        return data.display_name ? formatShortPlaceName(data.display_name) : null;
+    } catch {
+        return null;
+    }
+}
 
-    const streetLine = [street, houseNumber].filter(Boolean).join(' ').trim();
-    const areaLine = [suburb, city].filter(Boolean).join(', ').trim();
-    const fullAddress = [streetLine, areaLine].filter(Boolean).join(', ').trim();
+async function selectLocationFromCoords(lat, lon, moveMap = false) {
+    const requestId = ++selectionRequestId;
+    const coordsLabel = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+    setSelectedLocation(lat, lon, coordsLabel, moveMap);
+    setStatus('Εντοπισμός ονόματος περιοχής...', 'info');
 
-    if (fullAddress) {
-        return fullAddress;
+    const placeName = await reverseGeocode(lat, lon);
+    if (requestId !== selectionRequestId) return; // Έχει γίνει νεότερη επιλογή
+
+    if (placeName) {
+        selectedLocation.name = placeName;
+        updateSelectedLocationText(placeName);
+        setStatus(`Ορίστηκε η τοποθεσία: ${placeName}.`, 'success');
+    } else {
+        setStatus(`Ορίστηκε σημείο στις συντεταγμένες ${coordsLabel}.`, 'success');
+    }
+}
+
+// --- Overpass API: Ανάκτηση Points of Interest ---
+async function fetchPOIs(lat, lon, mood, radius) {
+    let queryFilter = '';
+
+    if (mood === 'nature') {
+        queryFilter = `
+            node["leisure"="park"](around:${radius}, ${lat}, ${lon});
+            way["leisure"="park"](around:${radius}, ${lat}, ${lon});
+            node["landuse"="grass"](around:${radius}, ${lat}, ${lon});
+        `;
+    } else if (mood === 'history') {
+        queryFilter = `
+            node["historic"](around:${radius}, ${lat}, ${lon});
+            way["historic"](around:${radius}, ${lat}, ${lon});
+            node["tourism"="attraction"](around:${radius}, ${lat}, ${lon});
+        `;
+    } else {
+        queryFilter = `
+            node["amenity"="cafe"](around:${radius}, ${lat}, ${lon});
+            node["amenity"="restaurant"](around:${radius}, ${lat}, ${lon});
+        `;
     }
 
-    // Αν δεν υπάρχει διεύθυνση στο OSM, μπορούμε να δείξουμε κατηγορία ή ένδειξη
-    const category = tags.leisure || tags.historic || tags.amenity || tags.tourism;
-    return category
-        ? `Δεν υπάρχει καταχωρημένη διεύθυνση (${category})`
-        : 'Δεν υπάρχει καταχωρημένη διεύθυνση';
-}
-// --- 3. Διαχείριση κλικ στο κουμπί δημιουργίας διαδρομής ---
-document.getElementById('generate-btn').addEventListener('click', async () => {
-    const selectedMood = document.getElementById('mood-select').value;
-    const selectedTime = document.getElementById('time-select').value;
+    const query = `
+        [out:json][timeout:25];
+        (${queryFilter});
+        out center;
+    `;
 
-    const currentLat = 40.6401;
-    const currentLon = 22.9444;
+    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
 
-    console.log(`Ο AI Agent ξεκινάει! Διάθεση: ${selectedMood}, Χρόνος: ${selectedTime} min`);
-
-    // Φέρνουμε τα σημεία από το Overpass API
-    const pois = await fetchPOIs(currentLat, currentLon, selectedMood);
-    
-    // Εμφανίζουμε τα σημεία στον χάρτη!
-    displayPOIsOnMap(pois);
-
-    alert(`Επιτυχία! Βρέθηκαν και σχεδιάστηκαν ${pois.length} σημεία στον χάρτη.`);
-});
-
-
-const addressCache = new Map();
-
-async function fetchReverseGeocode(lat, lon) {
-    const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-    if (addressCache.has(key)) {
-        return addressCache.get(key);
-    }
-
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=el`;
     const response = await fetch(url);
     if (!response.ok) {
-        throw new Error(`Nominatim error: ${response.status}`);
+        throw new Error(`HTTP error! status: ${response.status}`);
     }
 
     const data = await response.json();
-    const road = data.address?.road || '';
-    const houseNumber = data.address?.house_number || '';
-    const suburb = data.address?.suburb || data.address?.city_district || '';
-    const city = data.address?.city || data.address?.town || '';
-
-    const formatted =
-        [ [road, houseNumber].filter(Boolean).join(' '), [suburb, city].filter(Boolean).join(', ') ]
-            .filter(Boolean)
-            .join(', ') || data.display_name || 'Δεν βρέθηκε διεύθυνση';
-
-    addressCache.set(key, formatted);
-    return formatted;
+    return data.elements || [];
 }
+
+// --- Εμφάνιση POIs στον χάρτη ---
+function createPopupContent(name, subtitle) {
+    const container = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = name;
+    container.appendChild(title);
+    container.appendChild(document.createElement('br'));
+    const sub = document.createElement('span');
+    sub.textContent = subtitle;
+    container.appendChild(sub);
+    return container;
+}
+
+function displayPOIsOnMap(pois) {
+    markersLayer.clearLayers();
+    let renderedCount = 0;
+
+    pois.forEach(poi => {
+        const lat = poi.lat ?? poi.center?.lat ?? null;
+        const lon = poi.lon ?? poi.center?.lon ?? null;
+
+        if (lat === null || lon === null) return;
+
+        const name = poi.tags?.name || 'Σημείο Ενδιαφέροντος';
+        const marker = L.marker([lat, lon]).addTo(markersLayer);
+        marker.bindPopup(createPopupContent(name, 'EcoLens Micro-Adventure'));
+        renderedCount++;
+    });
+
+    return renderedCount;
+}
+
+// --- Event Listeners ---
+
+// Αναζήτηση με κουμπί ή Enter
+searchLocationBtn.addEventListener('click', () => searchLocation(locationInput.value));
+locationInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        searchLocation(locationInput.value);
+    }
+});
+
+// Επιλογή τοποθεσίας με κλικ στον χάρτη
+map.on('click', (e) => {
+    selectLocationFromCoords(e.latlng.lat, e.latlng.lng, false);
+});
+
+// Μετακίνηση της αφετηρίας με drag & drop
+locationMarker.on('dragend', (e) => {
+    const pos = e.target.getLatLng();
+    selectLocationFromCoords(pos.lat, pos.lng, false);
+});
+
+// Χρήση τρέχουσας τοποθεσίας (GPS)
+locateMeBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+        setStatus('Ο browser δεν υποστηρίζει εντοπισμό τοποθεσίας.', 'error');
+        return;
+    }
+
+    locateMeBtn.disabled = true;
+    setStatus('Αναζήτηση τρέχουσας τοποθεσίας...', 'info');
+
+    navigator.geolocation.getCurrentPosition(
+        async (position) => {
+            locateMeBtn.disabled = false;
+            await selectLocationFromCoords(
+                position.coords.latitude,
+                position.coords.longitude,
+                true
+            );
+        },
+        (error) => {
+            locateMeBtn.disabled = false;
+            if (error.code === error.PERMISSION_DENIED) {
+                setStatus('Απορρίφθηκε η άδεια τοποθεσίας. Αναζήτησε πόλη ή κάνε κλικ στον χάρτη.', 'error');
+            } else {
+                setStatus('Δεν ήταν δυνατός ο εντοπισμός της τοποθεσίας σου.', 'error');
+            }
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+});
+
+// Ζωντανή αλλαγή ακτίνας στον χάρτη όταν αλλάζει ο διαθέσιμος χρόνος
+timeSelect.addEventListener('change', () => {
+    searchCircle.setRadius(getSearchRadius(timeSelect.value));
+});
+
+// Δημιουργία διαδρομής / αναζήτηση δραστηριοτήτων
+generateBtn.addEventListener('click', async () => {
+    const selectedMood = moodSelect.value;
+    const selectedTime = timeSelect.value;
+    const radius = getSearchRadius(selectedTime);
+
+    generateBtn.disabled = true;
+    setStatus(`Αναζήτηση σημείων κοντά σε: ${selectedLocation.name}...`, 'info');
+
+    try {
+        const pois = await fetchPOIs(selectedLocation.lat, selectedLocation.lon, selectedMood, radius);
+        const count = displayPOIsOnMap(pois);
+
+        if (count === 0) {
+            setStatus('Δεν βρέθηκαν σημεία για αυτή τη διάθεση σε αυτή την περιοχή.', 'error');
+        } else {
+            setStatus(`Βρέθηκαν ${count} σημεία κοντά σε: ${selectedLocation.name}!`, 'success');
+        }
+    } catch (error) {
+        console.error('Σφάλμα κατά την ανάκτηση των POIs:', error);
+        setStatus('Ο server του Overpass είναι προσωρινά φορτωμένος. Δοκίμασε ξανά σε λίγο.', 'error');
+    } finally {
+        generateBtn.disabled = false;
+    }
+});
